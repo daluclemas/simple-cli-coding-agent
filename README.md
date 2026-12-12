@@ -116,3 +116,14 @@ The tests use fake model answers, so you do not need an AI model running to test
 Built as a Python learning project inspired by Jon Gottfried's [15-minute Ruby coding agent workshop](https://github.com/jonmarkgo/15mincodingagent). Dalu implements its own Python harness and uses the MIT License. Gemma and Ollama have their own terms.
 
 **Before submitting to MLH:** Make the GitHub repo public; do not commit secrets, personal files, or the virtual environment.
+
+
+## Chat versus coding tasks
+
+Messages such as `Hello` or `What is Python?` are treated as conversation.
+For these requests Dalu limits the model to `finish`, so it cannot read or run
+files accidentally. Requests such as `Read calculator.py`, `Fix calculator.py`,
+or `Create hello.py and run it` enable the workspace tools.
+
+This is a conservative, rule-based safeguard for the small Gemma 3 1B model.
+For best results, mention the filename and desired action explicitly.

@@ -26,12 +26,22 @@ class OllamaClient:
         self.model = model
         self.url = url
 
-    def ask(self, messages):
+    def ask(self, messages, allowed_actions=None):
+        # Limit the JSON schema to finish for ordinary conversation.
+        schema = ACTION_SCHEMA
+        if allowed_actions is not None:
+            schema = {
+                **ACTION_SCHEMA,
+                "properties": {
+                    **ACTION_SCHEMA["properties"],
+                    "action": {"type": "string", "enum": list(allowed_actions)},
+                },
+            }
         payload = {
             "model": self.model,
             "messages": messages,
             "stream": False,
-            "format": ACTION_SCHEMA,
+            "format": schema,
             "options": {"temperature": 0, "num_ctx": CONTEXT_WINDOW, "num_predict": 900},
         }
         request = Request(

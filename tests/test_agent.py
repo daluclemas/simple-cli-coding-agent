@@ -11,7 +11,7 @@ class FakeModel:
     def __init__(self, responses):
         self.responses = iter(responses)
 
-    def ask(self, messages):
+    def ask(self, messages, allowed_actions=None):
         return next(self.responses)
 
 
@@ -55,6 +55,50 @@ class AgentTests(unittest.TestCase):
         agent = DaluAgent(model, approve=lambda _: False, output=self.output.append)
         self.assertIn("did not approve", agent.run("Create new.py"))
         self.assertFalse((self.root / "new.py").exists())
+
+    def test_hello_never_reads_or_runs_files(self):
+        # Reproduce the small-model bug shown in the terminal screenshot.
+        model = FakeModel([
+            {"action": "read_file", "path": "calculator.py", "content": "", "message": ""},
+        ])
+        approvals = []
+        agent = DaluAgent(
+            model, approve=lambda message: approvals.append(message) or False,
+            output=self.output.append,
+        )
+        response = agent.run("Hello")
+        self.assertIn("without opening files", response)
+        self.assertEqual(approvals, [])
+        self.assertFalse(any("[Reading" in str(line) for line in self.output))
+
+    def test_general_question_is_finish_only(self):
+        class RecordingClient:
+            def __init__(self):
+                self.allowed = None
+
+            def ask(self, messages, allowed_actions=None):
+                self.allowed = allowed_actions
+                return {"action": "finish", "path": "", "content": "",
+                        "message": "Python is a programming language."}
+
+        client = RecordingClient()
+        answer = DaluAgent(client, output=self.output.append).run("What is Python?")
+        self.assertEqual(client.allowed, ["finish"])
+        self.assertIn("programming language", answer)
+
+    def test_file_task_still_allows_tools(self):
+        class RecordingClient:
+            def __init__(self):
+                self.allowed = []
+
+            def ask(self, messages, allowed_actions=None):
+                self.allowed.append(allowed_actions)
+                return {"action": "finish", "path": "", "content": "",
+                        "message": "Done"}
+
+        client = RecordingClient()
+        DaluAgent(client, output=self.output.append).run("Fix calculator.py")
+        self.assertEqual(client.allowed, [None])
 
     def test_agent_stops_after_limit(self):
         model = FakeModel([
