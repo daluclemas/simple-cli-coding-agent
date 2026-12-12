@@ -1,6 +1,8 @@
 """Dalu command-line coding agent. Run with: python main.py."""
 import argparse
 
+import telemetry
+
 from agent import DaluAgent
 from config import MAX_STEPS, MODEL, WORKSPACE
 from llm import OllamaClient
@@ -30,6 +32,9 @@ def start():
 
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     ui = DaluUI()
+    tracing_enabled = telemetry.setup_sentry()
+    if tracing_enabled:
+        ui.info("Sentry tracing enabled. Agent, model, tool and token data will be sent.")
     client = OllamaClient(model=args.model)
     agent = DaluAgent(
         client, approve=ui.approval, output=ui.event,
@@ -61,6 +66,7 @@ def start():
             continue
         if command == "/reset":
             agent.reset()
+            telemetry.new_conversation()
             ui.info("Conversation reset.")
             continue
         if command.startswith("/model "):
@@ -70,6 +76,7 @@ def start():
                 continue
             client.model = model_name
             agent.reset()
+            telemetry.new_conversation()
             ui.info(f"Now using {client.model}")
             continue
         if command.startswith("/read "):
@@ -96,4 +103,7 @@ def start():
 
 
 if __name__ == "__main__":
-    start()
+    try:
+        start()
+    finally:
+        telemetry.flush()

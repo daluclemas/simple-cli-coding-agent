@@ -127,3 +127,62 @@ or `Create hello.py and run it` enable the workspace tools.
 
 This is a conservative, rule-based safeguard for the small Gemma 3 1B model.
 For best results, mention the filename and desired action explicitly.
+
+
+## Sentry Agent Tracing (optional)
+
+Dalu can send **agent runs, Gemma/Ollama calls, tool calls, errors, and token counts**
+to [Sentry](https://sentry.io/), using the Sentry Python SDK and manual agent tracing.
+It works with the **same local Gemma model**. You do not need a paid model API.
+
+**Privacy:** Sentry is an external online service. The model still runs locally,
+but telemetry is sent to Sentry when you enable this feature. Tracing is OFF when
+`SENTRY_DSN` is not set. By default Dalu records operation names, filenames,
+durations, tool outcomes and token counts, **not prompt text, generated code or
+file contents**. Only test with harmless example files.
+
+1. Create a Sentry account and a **Python** project at https://sentry.io/.
+2. In the Sentry project's **Client Keys (DSN)** settings, copy its DSN.
+3. In **Git Bash** (do not paste your actual DSN into GitHub or screenshots):
+
+   ~~~bash
+   export SENTRY_DSN='paste-your-project-dsn-here'
+   python -m pip install -r requirements.txt
+   python main.py
+   ~~~
+
+4. In Dalu, ask: `Read calculator.py and explain the problem.`
+   Then try `Fix calculator.py and run it.` Review every permission request.
+5. In Sentry, open **Explore → Agents** or **Dashboards → AI Agents**
+   and inspect the trace waterfall. You should see an `invoke_agent Dalu` span
+   with child `chat gemma3:1b` and `execute_tool read_file` spans.
+6. Check the model spans for `gen_ai.usage.input_tokens` and
+   `gen_ai.usage.output_tokens`. These are the actual counts reported by Ollama,
+   not guesses. Tool errors have an error status and an error type.
+7. Take **real** screenshots of your own traces, find a failure or delay,
+   improve the code, and capture another run for the challenge write-up.
+
+If you want the **Conversations** view to show actual text, use **only fake
+test prompts and files**, then opt in BEFORE starting Dalu:
+
+~~~bash
+export DALU_SENTRY_CAPTURE_CONTENT=1
+python main.py
+~~~
+
+This deliberately sends user messages, system context including any visible tool
+results, and model responses to Sentry. Do not enable it for private code.
+Turn it off with `unset DALU_SENTRY_CAPTURE_CONTENT`.
+To stop sending telemetry altogether, use `unset SENTRY_DSN` and restart Dalu.
+
+Local Gemma does not have a per-token paid API fee. Sentry may not know this
+custom model's price and may show unavailable/estimated cost. Your computer's
+electricity and hardware costs are **not** measured by Sentry.
+
+Sentry's manual instrumentation docs:
+https://docs.sentry.io/platforms/python/agent-tracing/manual-instrumentation/
+Sentry challenge: https://dev.to/challenges/sentry-2026-12-02
+
+For the DEV submission, show a working demo, a Sentry trace screenshot,
+measured latency, actual input/output token counts, a real problem found through
+the traces, and a change you made because of it. Never invent Sentry measurements.

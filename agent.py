@@ -1,6 +1,8 @@
 """Dalu harness: choose an action, check it, execute, return output, repeat."""
 import json
 import re
+
+import telemetry
 from collections import Counter
 from config import MAX_STEPS, MAX_TOOL_OUTPUT
 from llm import OllamaError
@@ -106,6 +108,21 @@ class DaluAgent:
         raise ToolError(f"Unknown action: {action}")
 
     def run(self, task: str) -> str:
+        """Trace one complete agent run. Every LLM/tool call is nested under it."""
+        with telemetry.trace_span(
+            "invoke_agent Dalu", "invoke_agent",
+            **{"dalu.task_kind": "coding" if wants_file_tools(task) else "chat"},
+        ) as span:
+            telemetry.record_messages(
+                span, "gen_ai.input.messages", [{"role": "user", "content": task}]
+            )
+            answer = self._run_task(task)
+            telemetry.record_messages(
+                span, "gen_ai.output.messages", [{"role": "assistant", "content": answer}]
+            )
+            return answer
+
+    def _run_task(self, task: str) -> str:
         task = task.strip()
         if not task:
             return "Please enter a task."
@@ -147,10 +164,32 @@ class DaluAgent:
             if actions_seen[key] > 2:
                 return "Stopped because the model repeated an action too many times."
             transcript.append({"role": "assistant", "content": json.dumps(decision)})
-            try:
-                result = self.execute(decision)
-            except (ToolError, OSError) as error:
-                result = f"ERROR: {error}"
+            # Record one Sentry tool span, but never upload file contents.
+            with telemetry.trace_span(
+                f"execute_tool {action}", "execute_tool",
+                **{
+                    "gen_ai.tool.name": action,
+                    "gen_ai.tool.call.arguments": json.dumps({
+                        "path": str(decision.get("path", ""))[:120]
+                    }),
+                },
+            ) as tool_span:
+                try:
+                    result = self.execute(decision)
+                except (ToolError, OSError) as error:
+                    telemetry.record_failure(tool_span, type(error).__name__)
+                    result = f"ERROR: {error}"
+                if result.startswith("Exit code: ") and not result.startswith("Exit code: 0"):
+                    telemetry.record_failure(tool_span, "PythonScriptFailed")
+                status = (
+                    "denied" if result.startswith("DENIED:") else
+                    "error" if result.startswith("ERROR:") or tool_span.status == "error"
+                    else "ok"
+                )
+                tool_span.set_attribute(
+                    "gen_ai.tool.call.result",
+                    json.dumps({"status": status, "length": len(result)}),
+                )
             self.output(f"[Result] {result[:900]}\n")
             if result.startswith("DENIED:"):
                 return "Stopped because you did not approve that action."
