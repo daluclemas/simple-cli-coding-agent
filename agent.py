@@ -1,9 +1,44 @@
 """Dalu harness: choose an action, check it, execute, return output, repeat."""
 import json
+import re
 from collections import Counter
 from config import MAX_STEPS, MAX_TOOL_OUTPUT
 from llm import OllamaError
 from tools import ToolError, list_files, preview_write, read_file, run_python, write_file
+
+# Small models sometimes ask to read files even when the user only says hello.
+# Only offer file actions when the user actually asks for workspace operations.
+FILE_NAME = re.compile(r"(?i)\b[\w./-]+\.(?:py|md|txt)\b")
+TOOL_VERB = re.compile(
+    r"(?i)\b(?:create|build|make|fix|debug|edit|modify|update|write|save|"
+    r"generate|run|execute|test|refactor|inspect|check|read|open|list|show|"
+    r"remove|delete|add)\b"
+)
+WORKSPACE_NOUN = re.compile(
+    r"(?i)\b(?:file|files|folder|folders|workspace|script|scripts|"
+    r"code|program|project|app|application|game|calculator)\b"
+)
+EXPLANATION = re.compile(
+    r"(?i)^(?:how\b|what\b|why\b|when\b|where\b|who\b|"
+    r"tell me (?:about|how)\b|teach me\b|explain (?:how|what|why)\b)"
+)
+
+
+def wants_file_tools(task: str) -> bool:
+    """Only enable workspace actions when the user requests them."""
+    if FILE_NAME.search(task):
+        return True
+    if EXPLANATION.search(task.strip()):
+        return False
+    return bool(TOOL_VERB.search(task) and WORKSPACE_NOUN.search(task))
+
+
+CHAT_PROMPT = """You are Dalu, a friendly Python coding assistant.
+The user is chatting or asking a general question, not asking you to touch files.
+Do NOT request tools, read files, edit files, or run code.
+Reply with JSON: action="finish", path="", content="", message="<your helpful answer>".
+"""
+
 
 SYSTEM_PROMPT = """You are Dalu, a small LOCAL PYTHON CODING AGENT.
 You work ONLY in the workspace folder. Your actions:
@@ -74,19 +109,28 @@ class DaluAgent:
         task = task.strip()
         if not task:
             return "Please enter a task."
-        prefix = ([{"role": "system", "content": SYSTEM_PROMPT}]
+        tool_mode = wants_file_tools(task)
+        prompt = SYSTEM_PROMPT if tool_mode else CHAT_PROMPT
+        prefix = ([{"role": "system", "content": prompt}]
                   + self.history[-4:] + [{"role": "user", "content": task}])
         transcript = []
         actions_seen = Counter()
         for _ in range(self.max_steps):
             messages = prefix + transcript[-8:]
             try:
-                decision = self.client.ask(messages)
+                decision = self.client.ask(
+                    messages, allowed_actions=None if tool_mode else ["finish"]
+                )
             except OllamaError as error:
                 return f"AI error: {error}"
             action = decision.get("action")
             if not isinstance(action, str):
                 return "Model did not return an action. Try again."
+            if not tool_mode and action != "finish":
+                return (
+                    "I can answer questions without opening files. "
+                    "Ask me to read or change a specific file if that's what you want."
+                )
             if action == "finish":
                 answer = decision.get("message", "")
                 if not isinstance(answer, str) or not answer.strip():
