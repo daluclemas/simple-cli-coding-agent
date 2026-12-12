@@ -4,37 +4,34 @@ from ollama import chat
 MODEL = "gemma3:1b"
 
 SYSTEM_PROMPT = """
-You are Dalu, a Python coding assistant.
+You are Dalu, a Python coding agent.
 
-You have one available tool:
+You can perform the following actions:
 
-Tool name: read_file
-Description: Reads a Python file from the practice folder.
-Required information: filename
+1. list_files
+  Use this when you need to see what files exist.
 
-When the user asks you to inspect or explain a file,
-choose the read_file action.
+2. read_file
+  Use this when you need to read a file.
 
-When the user asks a normal question,
-choose the answer action.
+3. write_file
+  Use this when you need to create a new file
+  or change an existing file.
 
-Always respond using JSON.
+4. run_python
+  Use this when you need to run Python code.
 
-For a file request:
-{
-    "action": "read_file",
-    "filename": "calculator.py",
-    "message": ""
-}
+5. finish
+  Use this when you have completed the task
+  or need to answer a normal question.
 
-For a normal question:
-{
-    "action": "answer",
-    "filename": "",
-    "message": "Your answer here"
-}
+Always choose the action needed to complete
+the user's request.
 
-Do not guess the contents of a file.
+If you need to perform several actions,
+choose one action at a time.
+
+Always respond with JSON.
 """
 
 question = input("You: ")
