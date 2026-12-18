@@ -20,6 +20,27 @@ class TelemetryTests(unittest.TestCase):
         with telemetry.trace_span("invoke_agent Dalu", "invoke_agent") as span:
             span.set_attribute("test", "works")
 
+    def test_sdk_3_initialization_has_no_removed_options(self):
+        """Sentry SDK 3 removed send_default_pii; keep private inputs off."""
+        with (
+            patch.dict("os.environ", {"SENTRY_DSN": "https://example@o123.ingest.sentry.io/42"}),
+            patch.object(telemetry, "ENABLED", False),
+            patch.object(telemetry.sentry_sdk, "init") as mock_init,
+            patch.object(telemetry, "new_conversation") as mock_conversation,
+        ):
+            self.assertTrue(telemetry.setup_sentry())
+            mock_init.assert_called_once()
+            mock_conversation.assert_called_once()
+            kwargs = mock_init.call_args.kwargs
+            self.assertNotIn("send_default_pii", kwargs)
+            self.assertEqual(kwargs["traces_sample_rate"], 1.0)
+            collection = kwargs["data_collection"]
+            self.assertFalse(collection["user_info"])
+            self.assertFalse(collection["gen_ai"]["inputs"])
+            self.assertFalse(collection["gen_ai"]["outputs"])
+            self.assertFalse(collection["stack_frame_variables"])
+            self.assertEqual(collection["frame_context_lines"], 0)
+
     def test_real_ollama_tokens_not_estimates(self):
         span = FakeSpan()
         telemetry.record_ollama_usage(span, {

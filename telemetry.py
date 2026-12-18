@@ -37,9 +37,22 @@ def setup_sentry():
     sentry_sdk.init(
         dsn=dsn,
         traces_sample_rate=1.0,
-        send_default_pii=False,
         environment="dalu-local",
-        data_collection={"gen_ai": {"inputs": False, "outputs": False}},
+        # Sentry SDK 3 removed send_default_pii. Restrict data collection
+        # explicitly so we do not upload private prompts or local variables.
+        data_collection={
+            "user_info": False,
+            "gen_ai": {"inputs": False, "outputs": False},
+            "stack_frame_variables": False,
+            "frame_context_lines": 0,
+            "http_bodies": [],
+            "graphql": {"document": False, "variables": False},
+            "database_query_data": False,
+            "queues": False,
+            "http_headers": {"request": {"mode": "off"}},
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+        },
     )
     ENABLED = True
     new_conversation()
