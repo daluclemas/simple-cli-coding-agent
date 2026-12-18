@@ -186,3 +186,26 @@ Sentry challenge: https://dev.to/challenges/sentry-2026-12-02
 For the DEV submission, show a working demo, a Sentry trace screenshot,
 measured latency, actual input/output token counts, a real problem found through
 the traces, and a change you made because of it. Never invent Sentry measurements.
+
+
+## Sentry challenge: action safety and accurate timing (after the first trace)
+
+The original Sentry run showed an unnecessary `run_python` request after
+a read-only task. It also showed a long `run_python` span because the trace
+included time spent waiting for a person to approve execution.
+
+**Updated behavior:**
+
+- Dalu chooses the allowed actions from the user's request.
+- `Read calculator.py and explain it` permits `list_files`, `read_file`,
+  and `finish`. The model's JSON schema is restricted to these actions.
+- Python checks the same action permission again before executing a tool.
+- `Fix calculator.py and run it` permits reading, editing and executing
+  because the user explicitly requested those actions.
+- In Sentry, `human_approval run_python` measures waiting for a response.
+  `execute_tool run_python` measures only the actual Python execution.
+- If execution is denied, there is no `execute_tool run_python` span.
+
+For an AFTER demonstration, ask the **same read-only question** used in your
+BEFORE recording, then compare the tool names and duration. Keep genuine
+screenshots from both versions; results can differ with the local model.
